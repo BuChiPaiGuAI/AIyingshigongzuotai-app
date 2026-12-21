@@ -1,5 +1,4 @@
 import { createRouter, createWebHashHistory } from "vue-router";
-import { useHelloStore } from "@/stores/hello";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { publicWeb } from "@/stores/multiTenant";
 const router = createRouter({
@@ -7,11 +6,11 @@ const router = createRouter({
   routes: [
     {
       path: "/",
-      redirect: () => publicWeb.value ? "/home" : "/hello",
+      redirect: "/home",
     },
     {
       path: "/hello",
-      beforeEnter: async () => publicWeb.value || await useHelloStore().load() ? { path: "/home", replace: true } : true,
+      beforeEnter: () => ({ path: "/home", replace: true }),
       component: () => import("@/pages/hello/index.vue"),
     },
     {

@@ -1,7 +1,6 @@
 <template>
   <div class="home" :class="{ sidebarCollapsed }" :inert="creating || opening || workspaceStore.projectLoadingVisible">
     <bg class="pageBackground" :scrollTop="backgroundScrollTop" :paused="settingsVisible" />
-    <homeAdvertisementCarousel class="topPromotion" :advertisements="advertisements.banners" placement="banner" :mode="advertisements.bannerMode" :interval="advertisements.bannerInterval" @activate="activateAdvertisement" />
     <aside id="homeSidebar" class="homeSidebar" aria-label="首页侧栏">
       <div class="sidebarHeader">
         <div class="sidebarBrand">
@@ -44,7 +43,6 @@
         </template>
       </nav>
       <div class="sidebarFooter">
-        <homeAdvertisementCarousel class="sidebarPromotion" :advertisements="advertisements.sidebar" @activate="activateAdvertisement" />
         <homeAccount :collapsed="sidebarCollapsed" @openSettings="settingsVisible = true" @openAccount="settingsDialog?.openPanel('account')" @openUpdate="settingsDialog?.openPanel('about')" @openDeviceLink="mobileConnectVisible = true" />
       </div>
     </aside>
@@ -59,7 +57,6 @@
               <projectCover v-if="typeof id === 'string' && /^[a-f0-9-]{36}$/i.test(id)" :directory="id" />
             </template>
           </component>
-          <explorePage v-if="communityAvailable" v-show="activeSection === 'explore'" :scrollElement="pageScroll?.wrapRef" />
           <section v-if="!publicWeb && activeSection === 'pluginMarket'" class="marketPage" aria-labelledby="marketTitle">
             <h2 id="marketTitle">插件市场</h2>
             <pluginMarket />
@@ -81,27 +78,23 @@ import { translate } from "@toonflow/i18n/vue";
 import axios from "axios";
 import { computed, defineAsyncComponent, onActivated, onDeactivated, onMounted, onUnmounted, provide, ref, watch } from "vue";
 import { useSceneNode } from "./pages/trumanMap/sceneNode";
-import { useTenantFeature, useTenantItems } from "@/pages/multiTenant/tenantUi";
+import { useTenantItems } from "@/pages/multiTenant/tenantUi";
 import { useRouter } from "vue-router";
 import { ElMessage, ElMessageBox, type ScrollbarInstance } from "element-plus";
-import { IconHome, IconCompass, IconFolder, IconPuzzle } from "@tabler/icons-vue";
+import { IconHome, IconFolder, IconPuzzle } from "@tabler/icons-vue";
 import { findNodeModel } from "@toonflow/nodes-scaffold/nodeAi";
-import type { HomeAdvertisement, HomeAdvertisements } from "@toonflow/contracts/channel";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
-import { brandLogo, brandName, currentUser, customLogo, publicWeb, site } from "@/stores/multiTenant";
+import { brandLogo, brandName, currentUser, customLogo, publicWeb } from "@/stores/multiTenant";
 import { missingModelHint, modelChoices, refreshModelChoices, settingsOpener } from "@/stores/settings";
 import useWorkspaceFiles, { createProject as createServerProject } from "@/lib/workspaceFiles";
-import http from "@/lib/http";
 import { waitForControlValue } from "@/lib/mcpControl";
 import settings from "@/components/settings/index.vue";
 import bg from "./bg.vue";
 import workspacePicker from "./workspacePicker.vue";
-import homeAdvertisementCarousel from "./homeAdvertisementCarousel.vue";
 import homeAccount from "./homeAccount.vue";
 import homePage from "./pages/home/index.vue";
 import projectsPage from "./pages/projects/index.vue";
 import projectCover from "./pages/projects/projectCover.vue";
-import explorePage from "./pages/explore/index.vue";
 import assetsPage from "./pages/assets/index.vue";
 import trumanMapPage from "./pages/trumanMap/index.vue";
 
@@ -114,7 +107,6 @@ provide("openSettingsPanel", (id: string, section?: string) => settingsDialog.va
 const openSettings = () => { settingsVisible.value = true; };
 // 首页常驻：显示时才登记标题栏的设置按钮、素材库才保持打开。
 const pageActive = ref(false);
-const advertisements = ref<HomeAdvertisements>({ banner: null, banners: [], bannerMode: "carousel", bannerInterval: 5, sidebar: [] });
 const mobileConnectVisible = ref(false);
 const sidebarCollapsed = ref(false);
 const pageScroll = ref<ScrollbarInstance>();
@@ -126,23 +118,16 @@ const tenantPage = computed(() => tenantPages.value.find(page => page.key === ac
 watch(tenantPage, (page, previous) => {
   if (previous && !page && activeSection.value === previous.key) showSection("home");
 });
-const tenantCommunity = useTenantFeature("home.community");
-const communityAvailable = computed(() => !publicWeb.value || tenantCommunity.value);
 const scenePage = ref<InstanceType<typeof trumanMapPage>>();
 const sceneNode = useSceneNode(() => scenePage.value?.saveBeforeChange());
 const trumanAvailable = computed(() => !!sceneNode.value);
 watch(trumanAvailable, available => {
   if (!available && activeSection.value === "trumanMap") showSection("home");
 });
-watch(() => site.value.announcement, () => { if (publicWeb.value) void loadAdvertisements(); });
-watch(communityAvailable, available => {
-  if (!available && activeSection.value === "explore") showSection("home");
-});
 const homeSections = computed(() => [
   { id: "home", label: "首页", icon: IconHome },
   { id: "projects", label: "项目", icon: IconFolder },
   ...tenantPages.value.map(page => ({ id: page.key, label: page.label, icon: page.icon ?? IconPuzzle })),
-  ...communityAvailable.value ? [{ id: "explore", label: "探索", icon: IconCompass }] : [],
 ]);
 const mobileConnect = defineAsyncComponent(() => import("@/components/mobileConnect.vue"));
 const pluginMarket = defineAsyncComponent(() => import("@/components/settings/panels/pluginMarket/index.vue"));
@@ -162,7 +147,6 @@ watch([pageActive, activeSection, settingsVisible], ([active, section, settings]
   if (active && !settings && ["home", "projects", "trumanMap"].includes(section)) refreshRecentProjects();
 });
 onMounted(() => {
-  void loadAdvertisements();
   if (!publicWeb.value) return;
   const options = { signal: pageLifetime.signal };
   window.addEventListener("focus", refreshRecentProjects, options);
@@ -190,120 +174,8 @@ watch([creating, opening], ([creating, opening]) => {
     workspaceStore.projectLoading = false;
   }
 }, { flush: "sync" });
-async function loadAdvertisements() {
-  // ACT: 默认读取后台配置；开发环境显式指定预览模式时才使用临时预览。
-  const preview = router.currentRoute.value.query.advertisementPreview;
-  if (import.meta.env.DEV && typeof preview === "string" && ["text", "image", "web", "carousel", "stack"].includes(preview)) {
-    const now = Date.now();
-    const previewSlides: { title: string; subtitle: string; color: string; actionType: HomeAdvertisement["actionType"]; actionTarget: string }[] = [
-      { title: "探索创作灵感", subtitle: "从一个想法，开始你的下一个作品", color: "#273442", actionType: preview === "web" ? "web" : "path", actionTarget: preview === "web" ? "https://github.com/HBAI-Ltd/Toonflow-app" : "/home?section=explore" },
-      { title: "搭建你的工作流", subtitle: "前往插件市场，发现更多创作工具", color: "#2c303b", actionType: "settings", actionTarget: "pluginMarket" },
-      { title: "一起创造更多", subtitle: "在 GitHub 了解 Toonflow 的新进展", color: "#243734", actionType: "web", actionTarget: "https://github.com/HBAI-Ltd/Toonflow-app" },
-    ];
-    const sidebar = previewSlides.map((slide, index): HomeAdvertisement => ({
-      title: slide.title,
-      content: "",
-      imageUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
-        <defs><linearGradient id="background" x2="1" y2="1"><stop stop-color="${slide.color}"/><stop offset="1" stop-color="#13202f"/></linearGradient></defs>
-        <rect width="640" height="360" fill="url(#background)"/>
-        <circle cx="562" cy="60" r="150" fill="#409eff" opacity=".15"/>
-        <path d="M330 235H400V160H485" fill="none" stroke="#6db5ff" stroke-width="4"/>
-        <rect x="280" y="205" width="100" height="64" rx="12" fill="#337ecc"/>
-        <rect x="450" y="125" width="110" height="70" rx="12" fill="#409eff"/>
-        <circle cx="330" cy="237" r="12" fill="#fff" opacity=".85"/>
-        <path d="m495 146 25 14-25 14z" fill="#fff"/>
-        <g fill="#fff" font-family="Arial, Microsoft YaHei, sans-serif">
-          <text x="40" y="58" font-size="17" letter-spacing="3" opacity=".7">TOONFLOW · PREVIEW</text>
-          <text x="40" y="136" font-size="38" font-weight="bold">${slide.title}</text>
-          <text x="40" y="177" font-size="19" opacity=".7">${slide.subtitle}</text>
-          <text x="40" y="303" font-size="16" opacity=".6">侧栏轮播预览 · ${index + 1} / 3</text>
-        </g>
-      </svg>`)}`,
-      buttonText: "",
-      actionType: slide.actionType,
-      actionTarget: slide.actionTarget,
-      endsAt: null,
-      updatedAt: now,
-    }));
-    const bannerImage = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="40" viewBox="0 0 1000 40">
-        <rect width="1000" height="40" rx="4" fill="#23262b"/>
-        <g fill="#d8dce3" font-family="Arial, Microsoft YaHei, sans-serif">
-          <text x="12" y="25" font-size="14" font-weight="500">创作灵感，从这里开始</text>
-          <text x="178" y="25" font-size="12" opacity=".65">探索更多工具，开始你的下一个作品</text>
-        </g>
-      </svg>`)}`;
-    const banner: HomeAdvertisement = {
-      title: "创作灵感，从这里开始",
-      content: "探索 **节点与技能**，开始你的下一个作品。\n[创作灵感](/home?section=explore) · [插件市场](settings:pluginMarket) · [项目主页](https://github.com/HBAI-Ltd/Toonflow-app)",
-      imageUrl: preview === "image" ? bannerImage : "",
-      buttonText: "发现工具",
-      actionType: "settings",
-      actionTarget: "pluginMarket",
-      endsAt: now + 2 * 86400000 + 3 * 3600000,
-      updatedAt: now,
-      appearance: { mode: preview === "image" ? "image" : "text", backgroundColor: "", backgroundEndColor: "", textColor: "", buttonColor: "", buttonTextColor: "" },
-    };
-    const banners = preview === "carousel" || preview === "stack"
-      ? previewSlides.map((slide, index): HomeAdvertisement => ({ ...banner, title: slide.title, content: index === 0 ? banner.content : slide.subtitle, buttonText: "立即查看", actionType: slide.actionType, actionTarget: slide.actionTarget }))
-      : [banner];
-    advertisements.value = {
-      banner: banners[0] ?? null,
-      banners,
-      bannerMode: preview === "stack" ? "stack" : "carousel",
-      bannerInterval: 5,
-      sidebar,
-    };
-    return;
-  }
-  // 多租户站点不展示 Toonflow 云端的活动内容，顶部横幅只用来显示管理员发布的公告。
-  if (publicWeb.value) {
-    const announcement = site.value.announcement;
-    const banners: HomeAdvertisement[] = announcement ? [{
-      title: translate("公告"), content: announcement, imageUrl: "", buttonText: "", actionType: "path", actionTarget: "", endsAt: null, updatedAt: 0,
-    }] : [];
-    advertisements.value = { banner: banners[0] ?? null, banners, bannerMode: "carousel", bannerInterval: 5, sidebar: [] };
-    return;
-  }
-  try {
-    const result = await http<HomeAdvertisements>({ method: "GET", url: "/api/channel/community/getAdvertisements", signal: pageLifetime.signal });
-    if (!pageLifetime.signal.aborted) advertisements.value = result;
-  } catch (error) {
-    if (!pageLifetime.signal.aborted) console.warn("加载首页广告失败", error);
-  }
-}
-
-async function activateAdvertisement(advertisement: HomeAdvertisement) {
-  if (advertisement.actionType === "settings") {
-    if (!settingsDialog.value?.openPanel(advertisement.actionTarget)) ElMessage.warning("当前设备不支持该设置项");
-    return;
-  }
-  if (advertisement.actionType !== "path") return;
-  const target = advertisement.actionTarget;
-  if (!target.startsWith("/") || target.startsWith("//") || /[\\\u0000-\u0020]/.test(target)) return;
-  const resolved = router.resolve(target);
-  if (!resolved.matched.length) {
-    ElMessage.warning("当前版本不支持该页面");
-    return;
-  }
-  if (resolved.matched.some(route => ["/workspace", "/canvas"].includes(route.path)) && !workspaceStore.project?.directory) {
-    ElMessage.info("请先打开一个项目");
-    return;
-  }
-  try {
-    await router.push(target);
-    if (resolved.matched.some(route => route.path === "/home")) {
-      const section = typeof resolved.query.section === "string" ? resolved.query.section : resolved.hash.slice(1);
-      showSection(homeSections.value.some(item => item.id === section) ? section : "home");
-    }
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "无法打开页面");
-  }
-}
-
 function showSection(section: string) {
-  activeSection.value = section === "explore" && !communityAvailable.value ? "home" : section;
+  activeSection.value = section;
   pageScroll.value?.setScrollTop(0);
 }
 
@@ -402,8 +274,6 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
 
   @media (prefers-reduced-motion: reduce) { transition: none; }
 
-  .topPromotion { grid-column: 1 / -1; grid-row: 1; z-index: 1; }
-
   .pageBackground {
     position: absolute;
     inset-block: 0;
@@ -418,7 +288,6 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
     --sidebarWidth: 72px;
 
     .homeSidebar {
-      .sidebarPromotion { display: none; }
       .sidebarHeader {
         .sidebarBrand {
           gap: 0;
@@ -625,7 +494,6 @@ async function createProject(request?: NonNullable<typeof workspaceStore.pending
     --sidebarWidth: 72px;
 
     .homeSidebar {
-      .sidebarPromotion { display: none; }
       .sidebarHeader {
         .sidebarBrand {
           gap: 0;

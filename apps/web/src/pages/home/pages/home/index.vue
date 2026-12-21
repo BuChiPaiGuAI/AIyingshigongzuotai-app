@@ -47,27 +47,16 @@
         <projectCard v-for="project in recentProjects" :key="project.directory" :project="project" :disabled="disabled" manageable @select="emit('open', project)" />
       </div>
     </section>
-    <section v-if="exploreProjects.length" class="previewSection" aria-labelledby="homeExploreTitle">
-      <div class="sectionHeader">
-        <h2 id="homeExploreTitle">探索</h2>
-        <button class="moreButton" type="button" @click="emit('showSection', 'explore')">更多<icon-chevron-right :size="16" aria-hidden="true" /></button>
-      </div>
-      <div class="previewGrid exploreGrid">
-        <exploreCard v-for="item in exploreProjects" :key="item.id" :item="item" @click="selectedProjectId = item.id" />
-      </div>
-    </section>
-    <exploreDetail v-if="selectedProjectId" :projectId="selectedProjectId" @close="selectedProjectId = ''" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { locale, translate } from "@toonflow/i18n/vue";
-import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElMessage, type InputInstance } from "element-plus";
 import { getReadableFileMimeType, readableFileAccept } from "@toonflow/contracts/documentFormats";
 import { getMediaMimeType } from "@toonflow/node-shared/mediaTypes";
 import { findNodeModel } from "@toonflow/nodes-scaffold/nodeAi";
-import type { ExplorePage, ExploreProject } from "@toonflow/contracts/channel";
 import { IconArrowUp, IconFolder, IconPaperclip } from "@tabler/icons-vue";
 import modelPopover from "@/components/modelPopover.vue";
 import attachmentList from "@/components/agent/attachmentList.vue";
@@ -78,12 +67,9 @@ import { missingModelHint, modelChoices, modelChoicesLoading } from "@/stores/se
 import { useTenantFeature } from "@/pages/multiTenant/tenantUi";
 import { useWorkspaceStore, type Project } from "@/stores/workspace";
 import { getClipboardFiles } from "@/lib/clipboard";
-import http from "@/lib/http";
 import workspacePicker from "@/pages/home/workspacePicker.vue";
 import projectCard from "../projects/projectCard.vue";
 import projectLaunchCard from "../projects/projectLaunchCard.vue";
-import exploreCard from "../explore/exploreCard.vue";
-import exploreDetail from "../explore/exploreDetail.vue";
 
 const props = defineProps<{ disabled: boolean; loading: boolean }>();
 const emit = defineEmits<{
@@ -95,12 +81,9 @@ const emit = defineEmits<{
 const workspaceStore = useWorkspaceStore();
 const pageLifetime = new AbortController();
 const recentProjects = computed(() => workspaceStore.recentProjects.slice(0, 3));
-const exploreProjects = shallowRef<ExploreProject[]>([]);
-const tenantCommunity = useTenantFeature("home.community");
 const agentPanel = useTenantFeature("agent.panel");
 const modelCatalog = useTenantFeature("models.catalog");
 const agentAvailable = computed(() => !publicWeb.value || agentPanel.value && modelCatalog.value);
-const selectedProjectId = ref("");
 const promptWorkspacePicker = ref<InstanceType<typeof workspacePicker>>();
 const workspaceDirectory = ref(workspaceStore.project?.directory ?? "");
 // 多租户下不选工作目录：发送时由外壳在服务端新建一个项目。
@@ -137,14 +120,6 @@ onActivated(() => { shown.value = true; });
 onDeactivated(() => { shown.value = false; });
 
 onMounted(() => {
-  watch(() => !publicWeb.value || tenantCommunity.value, (available, _, onCleanup) => {
-    exploreProjects.value = [];
-    selectedProjectId.value = "";
-    if (!available) return;
-    const controller = new AbortController();
-    onCleanup(() => controller.abort());
-    void loadExploreProjects(controller.signal);
-  }, { immediate: true });
   window.addEventListener("dragend", clearAttachmentDrag, true);
   window.addEventListener("drop", clearAttachmentDrag, true);
   window.addEventListener("blur", clearAttachmentDrag);
@@ -193,16 +168,6 @@ onUnmounted(() => {
 watch(() => props.disabled, disabled => {
   if (disabled) clearAttachmentDrag();
 }, { flush: "sync" });
-
-// 首页只预览前 3 个作品：云端未开放或加载失败时不显示该区块，完整列表、错误提示与重试在探索面板。
-async function loadExploreProjects(signal: AbortSignal) {
-  try {
-    const result = await http<ExplorePage>({ method: "POST", url: "/api/channel/community/getExploreProjects", signal, data: { limit: 3 } });
-    if (!signal.aborted) exploreProjects.value = result.list.slice(0, 3);
-  } catch (error) {
-    if (!signal.aborted) console.warn("加载探索作品失败", error);
-  }
-}
 
 function submit() {
   if (!canSend.value) return;
@@ -541,13 +506,10 @@ async function restoreAttachment(index: number) {
       }
     }
 
-    // 最宽 1040px 时项目区排 4 列（新建卡片加最近 3 个项目），卡片接近正方形；探索区 3 个作品排满一行。
     .previewGrid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
       gap: 16px;
-
-      &.exploreGrid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
     }
   }
 }
