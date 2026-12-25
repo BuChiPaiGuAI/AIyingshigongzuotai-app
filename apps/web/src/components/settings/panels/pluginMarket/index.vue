@@ -8,9 +8,6 @@
           </button>
         </nav>
         <div class="marketLinks">
-          <el-button v-if="!publicWeb" tag="a" href="https://api.toonflow.net/console/plugIn" target="_blank" rel="noopener noreferrer" size="small" text :icon="IconExternalLink">
-            网页版市场
-          </el-button>
           <el-button tag="a" href="https://qcn7xdsqgc4z.feishu.cn/docx/KNBNd9naqolsy6xjAOCcEAkqnRd" target="_blank" rel="noopener noreferrer" size="small" text :icon="IconBook">
             开发者文档
           </el-button>
@@ -23,15 +20,6 @@
           <el-button v-if="!adminPlugins" size="small" nativeType="submit">搜索</el-button>
         </form>
         <div class="marketActions">
-          <el-button
-            v-if="!publicWeb"
-            size="small"
-            type="primary"
-            plain
-            :icon="IconCloudUpload"
-            :disabled="!accountToken"
-            :title="accountToken ? '上传插件到市场' : '请先在账号与余额中登录'"
-            @click="openUpload()">上传插件</el-button>
           <template v-if="activeTab === 'installed'">
             <el-button v-if="canInstall" :size="adminPlugins ? 'default' : 'small'" type="primary" :icon="IconUpload" :loading="installing" aria-label="安装本地插件" @click="pluginFileInput?.click()">
               安装插件
@@ -87,7 +75,6 @@
         </el-alert>
         <p v-if="checkingPluginExistence" class="listStatus" role="status">正在检查插件是否已在市场中…</p>
       </template>
-      <el-alert v-else-if="!accountToken" class="loadError" title="请先在账号与余额中登录 Toonflow 账号，再浏览和收藏插件。" type="info" :closable="false" showIcon />
       <el-alert v-else-if="marketError" class="loadError" :title="marketError" type="error" :closable="false" showIcon>
         <el-button size="small" @click="marketRefreshKey++">重试</el-button>
       </el-alert>
@@ -413,9 +400,11 @@ const tabs = {
   get localModels() { return translate("本地模型"); },
 } as const;
 const adminPlugins = computed(() => publicWeb.value && currentUser.value?.role === "admin");
-const visibleTabs = computed(() => !publicWeb.value ? tabs : adminPlugins.value
-  ? { installed: tabs.installed, localModels: tabs.localModels } : { installed: tabs.installed });
-const activeTab = ref<keyof typeof tabs>(publicWeb.value ? "installed" : "discover");
+// 移除依赖 Toonflow 账号的"发现插件"在线市场，仅保留本地插件、MCP、FFmpeg、本地模型等本地能力。
+const visibleTabs = computed(() => !publicWeb.value
+  ? { installed: tabs.installed, mcp: tabs.mcp, ffmpeg: tabs.ffmpeg, localModels: tabs.localModels }
+  : adminPlugins.value ? { installed: tabs.installed, localModels: tabs.localModels } : { installed: tabs.installed });
+const activeTab = ref<keyof typeof tabs>("installed");
 const accountToken = computed(() => toonflowAccountToken.value);
 const canInstall = computed(() => !publicWeb.value || currentUser.value?.role === "admin");
 const isMarketTab = computed(() => activeTab.value === "discover");

@@ -42,7 +42,7 @@
   </template>
   <el-dialog v-if="hasHelp" v-model="contactVisible" :title="translate(contactInfo.title)" width="min(360px, calc(100vw - 32px))" alignCenter appendToBody>
     <div class="contactContent">
-      <q-r-code :value="contactInfo.url" :size="192" type="svg" color="#000000" bgColor="#ffffff" borderless role="img" :aria-label="`${translate(contactInfo.title)}二维码`" />
+      <community-qr-img :size="192" />
       <p v-if="'tip' in contactInfo" class="contactTip">{{ translate(contactInfo.tip) }}</p>
     </div>
   </el-dialog>
@@ -52,7 +52,7 @@
 import { markMessages, translate } from "@toonflow/i18n/vue";
 import { computed, ref, watch } from "vue";
 import { IconPointer, IconHandStop, IconMarquee2, IconPlus, IconSearch, IconLibraryPhoto, IconHelp, IconBook, IconBug, IconBrandWechat, IconBriefcase } from "@tabler/icons-vue";
-import { QRCode } from "tdesign-vue-next";
+import communityQrImg from "@/components/communityQrImg.vue";
 import { touchScreen } from "@/lib/platform";
 import { publicWeb } from "@/stores/multiTenant";
 
@@ -83,11 +83,9 @@ const contactType = ref<"community" | "business">("community");
 const contacts = markMessages({
   community: {
     title: "微信扫码加群或洽谈商务合作",
-    url: "https://work.weixin.qq.com/u/vc66e4c7f8432af0d8?v=5.0.13.84802&bb=c03c3ad130",
   },
   business: {
     title: "商务合作",
-    url: "https://work.weixin.qq.com/u/vc66e4c7f8432af0d8?v=5.0.13.84802&bb=c03c3ad130",
     tip: "此联系方式仅用于商务合作接洽，不提供问题答疑。使用问题欢迎在交流群交流，需求与 BUG 可通过反馈表提交。感谢理解。",
   },
 });

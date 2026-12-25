@@ -23,17 +23,11 @@
         <h2 class="panelTitle">{{ activePanel.label }}</h2>
         <div ref="panelContent" class="panelContent">
           <keep-alive :include="publicWeb ? [] : 'personalization'">
-            <component :is="userAccount" v-if="publicWeb && activePanel.id === 'account'" :request="http" :modules="memberModules" :userName="currentUser?.userName ?? ''" :role="currentUser?.role" :visible="visible" @loggedOut="loggedOut">
-              <template #actions>
-                <providerCostSettings v-if="balanceFeature && catalogFeature" providerId="multiTenant" :providerLabel="brandName" />
-              </template>
-            </component>
             <component
-              v-else
               :is="activePanel.component"
               :key="activePanel.id"
               v-bind="
-                ['account', 'pluginMarket', 'languageModel', 'mediaModel', 'personalization', 'deviceLink'].includes(activePanel.id) ? { visible } : {}
+                ['pluginMarket', 'languageModel', 'mediaModel', 'personalization', 'deviceLink'].includes(activePanel.id) ? { visible } : {}
               " />
           </keep-alive>
         </div>
@@ -45,13 +39,9 @@
 <script setup lang="ts">
 import { translate } from "@toonflow/i18n/vue";
 import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch, type Component } from "vue";
-import { memberModules, tenantWeb } from "@/pages/multiTenant/modules";
-import { useTenantFeature, useTenantItems } from "@/pages/multiTenant/tenantUi";
-import moduleUnavailable from "@/pages/multiTenant/moduleUnavailable.vue";
-import providerCostSettings from "./panels/mediaModel/providerCostSettings.vue";
+import { useTenantItems } from "@/pages/multiTenant/tenantUi";
 import { hasDesktopUpdate } from "@/stores/desktopUpdate";
-import { brandName, currentUser, publicWeb } from "@/stores/multiTenant";
-import http from "@/lib/http";
+import { publicWeb } from "@/stores/multiTenant";
 import { isMobile } from "@/lib/platform";
 import {
   IconSettings,
@@ -63,19 +53,14 @@ import {
   IconUserCog,
   IconSubtitlesAi,
   IconDevices,
-  IconUserCircle,
   IconUsersGroup,
   IconDatabase,
   IconPuzzle,
 } from "@tabler/icons-vue";
 
-const userAccount = computed(() => tenantWeb("memberShell")?.account ?? moduleUnavailable);
-const balanceFeature = useTenantFeature("home.balance");
-const catalogFeature = useTenantFeature("models.catalog");
 const tenantPanels = useTenantItems("settings.panel");
 type SettingsPanel = { id: string; label: string; groupLabel?: string; icon: Component; component: Component; disabled?: boolean };
 const allSettingsPanels: SettingsPanel[] = [
-  { id: "account", label: "账号与余额", icon: IconUserCircle, component: defineAsyncComponent(() => import("./panels/account/index.vue")) },
   { id: "general", label: "通用设置", icon: IconSettings, component: defineAsyncComponent(() => import("./panels/general/index.vue")) },
   {
     id: "languageModel",
@@ -108,12 +93,9 @@ const allSettingsPanels: SettingsPanel[] = [
   { id: "multiTenant", label: "多租户能力", icon: IconUsersGroup, component: defineAsyncComponent(() => import("./panels/multiTenant/index.vue")) },
   { id: "about", label: "关于", icon: IconInfoCircle, component: defineAsyncComponent(() => import("./panels/about/index.vue")) },
 ];
-// 设置分类用独立的文案，不和登录框、表格里表示用户名的“账号”共用词条。
-const publicAccountPanel = { ...allSettingsPanels[0]!, get label() { return translate("我的账号"); } };
 const settingsPanels = computed(() => {
   if (!publicWeb.value) return allSettingsPanels;
-  const panels = allSettingsPanels.filter(item => ["account", "general", "about"].includes(item.id))
-    .map(item => item.id === "account" ? publicAccountPanel : item);
+  const panels = allSettingsPanels.filter(item => ["general", "about"].includes(item.id));
   for (const item of tenantPanels.value) {
     if (!item.component || panels.some(panel => panel.id === item.key)) continue;
     panels.push({ id: item.key, label: item.label, icon: IconPuzzle, component: item.component, disabled: item.disabled });
@@ -136,9 +118,7 @@ watch(settingsPanels, panels => {
 });
 watch([visible, activePanel], () => revealing?.abort());
 
-function loggedOut() { window.location.reload(); }
-
-// section 是面板里某个区块的元素 id（例如账号页的 mySubmissions），打开后把它滚到顶部。
+// section 是面板里某个区块的元素 id，打开后把它滚到顶部。
 function openPanel(id: string, section = "") {
   const panel = settingsPanels.value.find(item => item.id === id && !item.disabled);
   if (!panel) return false;

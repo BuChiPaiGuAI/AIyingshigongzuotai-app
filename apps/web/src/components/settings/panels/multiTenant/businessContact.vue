@@ -4,13 +4,13 @@
       <button class="sidebarContact" :class="{ compact }" type="button" aria-label="查看商务微信大图">
         <icon-brand-wechat v-if="compact" :size="21" aria-hidden="true" />
         <template v-else>
-          <q-r-code class="smallQr" v-bind="qrOptions" :size="45" aria-hidden="true" />
+          <community-qr-img class="smallQr" :size="45" aria-hidden="true" />
           <strong class="sidebarText"><icon-brand-wechat :size="16" aria-hidden="true" />商务微信</strong>
           <icon-zoom-in class="zoomIcon" :size="16" aria-hidden="true" />
         </template>
       </button>
     </template>
-    <q-r-code class="largeQr" v-bind="qrOptions" :size="208" role="img" aria-label="Toonflow 商务微信二维码" />
+    <community-qr-img class="largeQr" :size="208" />
   </el-popover>
   <section v-else class="businessContact" :class="{ support, compact }" :aria-labelledby="titleId">
     <div class="contactInfo">
@@ -18,24 +18,20 @@
       <h3 :id="titleId">{{ contactMessage }}</h3>
     </div>
     <div class="businessQr">
-      <q-r-code v-bind="qrOptions" :size="compact ? 74 : 128" role="img" aria-label="Toonflow 商务微信二维码" />
+      <community-qr-img :size="compact ? 74 : 128" />
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { QRCode } from "tdesign-vue-next";
 import { IconBrandWechat, IconZoomIn } from "@tabler/icons-vue";
 import { translate } from "@toonflow/i18n/vue";
 import { computed, useId } from "vue";
+import communityQrImg from "@/components/communityQrImg.vue";
 
 defineProps<{ support?: boolean; compact?: boolean; sidebar?: boolean }>();
 const titleId = useId();
 const contactMessage = computed(() => translate("扫码获取更优惠的模型接入价格，洽谈深度定制、资源对接与商务合作。"));
-const qrOptions = {
-  value: "https://work.weixin.qq.com/u/vc66e4c7f8432af0d8?v=5.0.13.84802&bb=c03c3ad130",
-  type: "svg", color: "#000000", bgColor: "#ffffff", borderless: true,
-} as const;
 </script>
 
 <style lang="scss" scoped>
@@ -43,7 +39,7 @@ const qrOptions = {
   padding: 12px;
   border: 0;
   border-radius: 8px;
-  :deep(svg) { width: 100%; height: 100%; }
+  :deep(img) { width: 100%; height: 100%; }
 }
 
 .sidebarContact {
